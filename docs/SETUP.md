@@ -313,7 +313,8 @@ Legacy: MCP row ── stdio JSON-RPC ──▶ sag2/server.py (same venv/DB, no
   plugin directory or the profile.
 - `POST /sag2-manager/documents/delete` checks the source belongs to the named library (`creator_id`), then calls
   `DataEngine.delete_source`. That is a soft delete: `sag2_sources.active_version` is cleared and the row stays; both
-  `state.py` and `library_counts()` skip rows with a null `active_version`.
+  `state.py` and `library_counts()` skip rows with a null `active_version`. Deleted chunk rows are not vacuumed, so
+  `sag.db` never shrinks — only a rebuilt index reclaims the space.
 - `POST /sag2-manager/libraries/delete { name }` deletes every active source of that library, removes the name from
   `data/libraries.json` and strips it from every session entry in `data/sessions.json`. `default` can be deleted too.
 - `GET|POST /sag2-manager/session` reads/writes `data/sessions.json` (`{version:1,sessions:{<sessionId>:[names]}}`, max

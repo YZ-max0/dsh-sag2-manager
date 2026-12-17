@@ -25,6 +25,9 @@ All notable changes to this project are documented in this file.
 - `sag2/server.py` `library_counts()` ignores soft-deleted sources (active_version null).
 - New routes: `POST /sag2-manager/libraries/delete`, `POST /sag2-manager/documents/delete`, `GET|POST /sag2-manager/session`.
 - Profile note: disable the `mcp-sag2` row when upgrading, otherwise both tool sets exist and the reranker loads twice.
+- README/docs spell out the known limits: soft delete leaves chunk rows behind (`sag.db` does not shrink); a same-name
+  file in the same library silently replaces the old document; the page's refresh/state reads still spawn the one-shot
+  `scripts/state.py` (0.3–2 s) instead of using the worker.
 
 ## [1.2.1] - 2026-12-17
 
