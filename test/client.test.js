@@ -37,6 +37,12 @@ describe('browser half', () => {
     assert.doesNotMatch(source, /pendingLibraries/)
   })
 
+  it('keeps the new-library input uncontrolled and never disables the button on draft state', () => {
+    assert.match(source, /ref: nameInputRef/)
+    assert.doesNotMatch(source, /value: newLibrary/)
+    assert.match(source, /disabled: creating, onClick/)
+  })
+
   it('adds one settings section labelled SAG2 知识库', () => {
     const { exports } = loadClient()
     const registrations = []

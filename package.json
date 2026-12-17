@@ -1,6 +1,6 @@
 {
   "name": "dsh-sag2-manager",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "DeepSeek Harness plugin: browse the local SAG2 knowledge-base libraries and import files by drag-and-drop or file picker.",
   "keywords": [
     "deepseek-harness",

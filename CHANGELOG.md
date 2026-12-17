@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.2.1] - 2026-12-17
+
+### Fixed
+
+- New-library button could stay disabled because `disabled` was derived from the controlled input state
+  (`newLibrary`). Under React 19 in the DSH renderer, IME composition / event quirks could leave that state
+  empty, so the button never became clickable.
+- The name field is now an uncontrolled input read via `ref` at submit time; the button is only disabled while a
+  create request is in flight, and an empty submit shows "请输入分区名" inline instead of being silently blocked.
+- Enter that confirms an IME candidate (isComposing / keyCode 229) is ignored; plain Enter submits.
+
 ## [1.2.0] - 2026-12-17
 
 ### Fixed
