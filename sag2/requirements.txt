@@ -1,0 +1,27 @@
+# Python dependencies for the companion SAG2 runtime (sag2/server.py).
+#
+# Create the venv INSIDE this package (recommended; auto-detected by the plugin):
+#   python -m venv sag2/.venv
+#   sag2/.venv/Scripts/python -m pip install -r sag2/requirements.txt
+#   (macOS/Linux: sag2/.venv/bin/python -m pip install -r sag2/requirements.txt)
+#
+# torch is listed separately because the right wheel depends on your GPU/CUDA:
+#   CUDA:  pip install torch --index-url https://download.pytorch.org/whl/cu129
+#   CPU:   pip install torch            (works, ~10x slower reranking)
+# The versions below are the ones this project was developed and tested with.
+#
+
+# Retrieval engine (SQLite FTS5 + BM25 + multi-hop)
+zleap-sag2==0.4.0
+
+# MCP server framework used by sag2/server.py (stdio transport)
+mcp==2.3.0
+
+# Document conversion for PDF / Word / Excel / PowerPoint / CSV inputs
+markitdown[pdf,docx,xlsx,xls,pptx]==0.1.10
+
+# Local reranker: Qwen3-Reranker-0.6B through transformers
+torch>=2.6,<3
+transformers==5.27.1
+accelerate==1.16.0
+safetensors==0.8.0

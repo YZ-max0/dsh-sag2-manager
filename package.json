@@ -1,0 +1,65 @@
+{
+  "name": "dsh-sag2-manager",
+  "version": "1.0.0",
+  "description": "DeepSeek Harness plugin: browse the local SAG2 knowledge-base libraries and import files by drag-and-drop or file picker.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "sag2",
+    "knowledge-base",
+    "rag",
+    "retrieval",
+    "cordis"
+  ],
+  "author": "YZ-max0",
+  "license": "MIT",
+  "homepage": "https://github.com/YZ-max0/dsh-sag2-manager#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YZ-max0/dsh-sag2-manager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YZ-max0/dsh-sag2-manager/issues"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "scripts/state.py",
+    "scripts/ingest.py",
+    "sag2/server.py",
+    "sag2/requirements.txt",
+    "sag2/vendor",
+    "docs",
+    "cordis.patch.yml",
+    "THIRD_PARTY_NOTICES.md",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check lib/index.js && node --check lib/client.js && node --check test/host.test.js && node --check test/client.test.js && node --check test/package.test.js"
+  }
+}

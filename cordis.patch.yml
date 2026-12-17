@@ -1,0 +1,11 @@
+# Bundle patch for dsh-sag2-manager.
+# Host half serves GET /sag2-manager/state and POST /sag2-manager/import.
+# Browser half registers the "SAG2 知识库" settings section (libraries + drag-and-drop import).
+# Optional config.sag2Home pins the SAG2 runtime directory (authoritative when set).
+# When omitted the host half probes, in order: SAG2_HOME env, the sag2/ folder inside this
+# package, a sibling Harness-spaces/sag2 above the plugin, then ~/Harness-spaces/sag2.
+- insert:
+    - id: sag2-manager
+      name: 'dsh-sag2-manager'
+      # config:
+      #   sag2Home: 'D:\Harness-spaces\sag2'
