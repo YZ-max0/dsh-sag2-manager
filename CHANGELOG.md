@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.1.0] - 2026-12-17
+
+### Added
+
+- `sag2/bootstrap.py`: one-shot setup of the local SAG2 runtime (outside the DSH plugin).
+  - Creates `sag2/.venv` with the current Python (>= 3.11).
+  - Installs `sag2/requirements.txt`; `--cuda cu129` installs a CUDA build of torch first.
+  - Downloads `Qwen/Qwen3-Reranker-0.6B` through the ModelScope files API into `sag2/models/qwen3-reranker-0.6b`
+    (stdlib only, no `modelscope` package needed; skips files whose size + sha256 already match, writes `*.part`
+    then renames after verification).
+  - Runs an import probe (engine, MCP SDK, converters, torch/transformers/accelerate) and prints a health report.
+  - `--check` reports what is present/missing without changing anything; `--home` sets up a runtime outside the
+    repo and copies `server.py` + `vendor/sag2/` there; `--skip-pip` / `--skip-requirements` / `--skip-model` /
+    `--no-verify` allow running the stages separately.
+- `npm run setup:sag2` shorthand for `python sag2/bootstrap.py`.
+- README and `docs/SETUP.md` now lead with the bootstrap command; the manual steps remain as an alternative.
+
 ## [1.0.0] - 2026-12-17
 
 ### Added

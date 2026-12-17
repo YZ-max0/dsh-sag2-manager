@@ -29,7 +29,33 @@ ingesting documents is done by `scripts/state.py` and `scripts/ingest.py`, which
 The repo carries the runtime code under `sag2/`: `server.py`, `vendor/sag2/scripts/*.py` (MIT, from
 `Zleap-AI/SAG-Benchmark`) and a pinned `requirements.txt`. The `.venv/`, model weights and database are **not** committed.
 
-From the repository root (Windows paths shown; on macOS/Linux replace `sag2/.venv/Scripts/python` with `sag2/.venv/bin/python`):
+The repo has a self-contained bootstrap script, **`sag2/bootstrap.py`** (Python standard library only — it does not
+need `modelscope` installed). From the repository root:
+
+```powershell
+python sag2\bootstrap.py              # venv + pip install + download the model + import self-check
+python sag2\bootstrap.py --cuda cu129 # install CUDA torch first, then the rest
+python sag2\bootstrap.py --check      # health report only; changes nothing
+```
+
+What it does, in order:
+
+1. creates `<home>/.venv` with the current Python (needs 3.11+; 3.12.3 was used for reference)
+2. runs `pip install -r sag2/requirements.txt` inside that venv (plus the CUDA torch index first when `--cuda` is given)
+3. lists `Qwen/Qwen3-Reranker-0.6B` through the ModelScope files API and downloads every blob under
+   `<home>/models/qwen3-reranker-0.6b/` (15 entries: `model.safetensors` 1.19 GB, tokenizer files, `1_LogitScore/config.json`).
+   Existing files whose size and sha256 match are skipped; each file is written as `*.part`, verified, then renamed.
+   `README.md` and `.gitattributes` are skipped.
+4. runs an import probe with the venv Python: `mcp`, `zleap.sag2`, `markitdown`, `transformers`, `torch`, `accelerate`,
+   `safetensors`, `pptx`, `xlrd`, `openpyxl`, `mammoth`, `pdfminer` — prints the torch version and whether CUDA is visible
+5. prints a health report (same output as `--check`)
+
+Useful flags: `--home <dir>` installs a runtime outside the repository (creates the dir; copies `server.py` and
+`vendor/sag2/` there if missing; tells you to set `SAG2_HOME` / `config.sag2Home`); `--skip-requirements` creates the venv
+without installing; `--skip-pip` reuses an existing venv; `--skip-model` skips the download; `--no-verify` skips the
+import probe; `--requirements <file>` / `--endpoint <url>` / `--model-repo <id>` override the defaults.
+
+The same steps done by hand (Windows paths; on macOS/Linux use `sag2/.venv/bin/python`):
 
 ```powershell
 # 1) virtual environment
@@ -38,7 +64,7 @@ python -m venv sag2\.venv
 # 2) engine + MCP SDK + document converters
 sag2\.venv\Scripts\python.exe -m pip install -r sag2\requirements.txt
 
-# 3) (optional, GPU) replace the CPU torch with a CUDA build first; see note below
+# 3) (optional, GPU) install a CUDA build of torch first; see note below
 sag2\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cu129
 
 # 4) reranker weights (~1.1 GB) into sag2\models\qwen3-reranker-0.6b
@@ -63,6 +89,7 @@ Environment after step 1–4:
 ```
 sag2/
   server.py                       # MCP server (stdio) — committed
+  bootstrap.py                    # one-shot runtime installer — committed
   vendor/sag2/scripts/*.py        # upstream scripts (MIT) — committed
   requirements.txt                # committed
   .venv/                          # created in step 1 — NOT committed

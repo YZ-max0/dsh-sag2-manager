@@ -6,6 +6,7 @@ This directory is the **runtime half outside the DSH plugin** that `dsh-sag2-man
 | --- | --- | --- |
 | `server.py` | Local SAG2 MCP server (stdio). Exposes `sag2_search`, `sag2_ingest`, `sag2_ingest_file`, `sag2_import_dir`, `sag2_libraries`, `sag2_stats`. The DSH plugin imports its `_read_document`, `engine()`, `source_id_for()` so imports use the same descriptor shape as the MCP tools. | yes |
 | `vendor/sag2/` | Up-stream reranker and SAG2 helper scripts (`local_reranker.py`, `sag2.py`, ...), MIT, from `Zleap-AI/SAG-Benchmark`. | yes |
+| `bootstrap.py` | One-shot installer: venv + requirements + ModelScope download of the reranker + import self-check. | yes |
 | `requirements.txt` | Python packages and pinned versions the runtime was tested with. | yes |
 | `.venv/` | Python 3.12 virtual environment. | no (create it) |
 | `models/qwen3-reranker-0.6b/` | `Qwen/Qwen3-Reranker-0.6B` weights (~1.1 GB `safetensors`). | no (download it) |
@@ -14,7 +15,18 @@ This directory is the **runtime half outside the DSH plugin** that `dsh-sag2-man
 
 ## Setup
 
-Run from the repository root (or from this directory).
+One command sets everything up (venv, Python packages, reranker weights, import check):
+
+```bash
+python sag2/bootstrap.py              # add --cuda cu129 for a CUDA build of torch
+python sag2/bootstrap.py --check      # report only, change nothing
+```
+
+The script is standard-library Python; it reads the file list of `Qwen/Qwen3-Reranker-0.6B` from the ModelScope API and
+downloads each file (skipping files whose size + sha256 already match). To set up a runtime outside the repo, pass
+`--home D:\sag2` (and then point the plugin at it with `SAG2_HOME` or `config.sag2Home`).
+
+The same steps manually, from the repository root (or from this directory):
 
 ```bash
 python -m venv sag2/.venv

@@ -49,8 +49,24 @@ Python venv（见 `scripts/state.py`、`scripts/ingest.py`）。运行环境需�
 3. `Qwen3-Reranker-0.6B` 权重（约 1.1 GB），放在 `models/qwen3-reranker-0.6b/`（不进仓库，需下载）；
 4. 首次导入时自动创建的 `data/sag.db`。
 
+**一键搭建（推荐）**：仓库带了一个自包含的引导脚本 `sag2/bootstrap.py`（只用 Python 标准库，不需要先装 `modelscope`）。
+在仓库根目录执行：
+
 ```powershell
-# 在仓库根目录
+python sag2\bootstrap.py              # 建 .venv + 装依赖 + 从 ModelScope 下载模型（约 1.1 GB）+ 导入自检
+python sag2\bootstrap.py --cuda cu129 # 先装 CUDA 版 torch，再装其余依赖
+python sag2\bootstrap.py --check      # 只体检：已有哪些、缺哪些，不改动任何东西
+```
+
+它依次做：① 用当前 Python（≥3.11）在 `sag2\.venv` 建虚拟环境；② 装 `sag2/requirements.txt`；
+③ 从 ModelScope 的 API 列出 `Qwen/Qwen3-Reranker-0.6B` 的文件并逐个下载到 `sag2/models/qwen3-reranker-0.6b/`
+（已有且大小/sha256 匹配的文件跳过，先写 `.part` 再校验后改名）；④ 用 venv 的 Python 试导入引擎/MCP/转换器/torch；
+⑤ 打印体检报告。`--home D:\sag2` 可以把运行时装到仓库外（会把 `server.py` 和 `vendor/` 复制过去，并在结尾提示设置
+`SAG2_HOME` 或 `config.sag2Home`）；`--skip-pip` / `--skip-requirements` / `--skip-model` / `--no-verify` 可分段执行。
+
+也可以手动做同样的事：
+
+```powershell
 python -m venv sag2\.venv
 sag2\.venv\Scripts\python.exe -m pip install -r sag2\requirements.txt
 # （可选 GPU）sag2\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cu129
@@ -140,6 +156,7 @@ Windows 找 `<home>\.venv\Scripts\python.exe`，其他平台找 `<home>/.venv/bi
 | `scripts/ingest.py` | 用 SAG2 venv 调 `server.py` 的 `_read_document` + `engine().ingest`，descriptor 与 MCP `sag2_ingest_file` 一致 |
 | `sag2/server.py` | SAG2 MCP 服务（stdio），暴露 `sag2_search` / `sag2_ingest` / `sag2_ingest_file` / `sag2_import_dir` / `sag2_libraries` / `sag2_stats` |
 | `sag2/vendor/sag2/` | 上游 `SAG-Benchmark` 脚本（MIT，含 LICENSE） |
+| `sag2/bootstrap.py` | 一键搭建 SAG2 运行环境：建 venv、装依赖、下载重排模型、导入自检（`--check` 只体检） |
 | `sag2/requirements.txt` | Python 依赖与实测版本 |
 | `cordis.patch.yml` | bundle 挂载行 |
 | `docs/SETUP.md` | 完整安装/配置说明（运行时、profile、MCP、环境变量、故障排查） |
