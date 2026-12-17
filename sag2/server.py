@@ -129,7 +129,7 @@ def library_counts() -> dict[str, int]:
         return counts
     conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
     try:
-        for (descriptor,) in conn.execute("select descriptor from sag2_sources"):
+        for (descriptor,) in conn.execute("select descriptor from sag2_sources where active_version is not null"):
             try:
                 lib = json.loads(descriptor).get("creator_id") or "default"
             except Exception:

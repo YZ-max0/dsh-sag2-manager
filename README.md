@@ -8,10 +8,11 @@ DeepSeek Harness 插件：在 **设置 → SAG2 知识库** 里查看本地 SAG2
 并用**拖拽**或**选择文件**把文件导入到指定分区。
 
 它给本地 SAG2 检索（`sag2_search` 那套东西）做了一个可视化的管理页面：不用开终端，也不用先知道库名，
-页面列出所有分区和每个分区里的文档/分块数，选一个分区，把文件拖进去就入库。
+页面列出所有分区和每个分区里的文档/分块数，选一个分区，把文件拖进去就入库；也负责删除文档/分区，
+以及在**输入框左侧**提供「本会话检索哪些分区」的选择器。检索工具已从 MCP 迁到本插件的 Host 工具（见下文「检索工具」）。
 
 > 适用：DeepSeek Harness Desktop / Web `0.3.0-rc.3`（插件 API、`settings.section` 槽位、`webServer` 路由）。
-> 其他版本未验证。搜索仍由 SAG2 的 MCP 工具（`sag2_search` 等）完成，本插件只负责查看和导入。
+> 其他版本未验证。自 1.3.0 起检索工具也由本插件以 Host 工具注册（`sag2_search` 等）；原来的 MCP 行需在 profile 里 `disabled: true`。
 
 ## 功能
 
@@ -22,6 +23,10 @@ DeepSeek Harness 插件：在 **设置 → SAG2 知识库** 里查看本地 SAG2
 - **逐个进度**：每一行有转圈图标 + 细进度条 + 百分比，完成后变成打勾和「N 块 · 转换器」标签。
 - **同名覆盖**：同一分区里同名文件会替换旧内容（title = 文件名去扩展名，与 MCP `sag2_ingest_file` 一致）。
 - **自动识别 SAG2 安装位置**：见下文「SAG2 运行环境」；找不到时错误信息会列出所有尝试过的路径。
+- **删除文档 / 删除分区**：文档行右侧有垃圾桶按钮，删除后该行消失（同一分区里再导入同名文件可重建）；选中一个分区后胶囊下方出现「删除分区「X」」，会先确认（带文档数），确认后一并注销该分区名。`default` 分区也可删。两项操作只有设置页能点，不暴露给对话里的模型。
+- **会话级检索范围**：输入框左侧的「知识库」书签按钮打开面板，勾选**本会话**要检索哪些分区；默认继承「全部分区」，全不选表示本会话不检索任何分区，改动立即保存、立即生效。
+- **六个 Host 工具**：`sag2_search` / `sag2_ingest` / `sag2_ingest_file` / `sag2_import_dir` / `sag2_libraries` / `sag2_stats`，由本插件直接注册。只有 Host 工具能从 `exec.agent.id` 知道调用方会话，所以会话级选择才真正约束 `sag2_search` 的范围。
+- **常驻 worker**：插件启动时起一个 Python 子进程（`scripts/worker.py`），所有工具调用和页面导入都走它，模型只在第一次检索时加载。
 
 ## 界面
 
@@ -133,9 +138,10 @@ Windows 找 `<home>\.venv\Scripts\python.exe`，其他平台找 `<home>/.venv/bi
 2. 点一个分区胶囊（或点「全部」），下面文档列表跟着过滤；选中的分区就是**导入目标**。
 3. 想用新分区：在「新分区名称」输入框输入名字，回车或点「新建分区」——名字保存到 `<home>/data/libraries.json`，胶囊立刻出现并高亮（0 篇也保留，重启后仍在）。按钮只在上一次新建请求进行中时禁用；空名字点按钮会在下方提示「请输入分区名」。
 4. 把文件拖到虚线框松手，或点框选择文件（可多选）；每行显示进度和结果。
-5. 底部「索引：…」显示当前使用的 `sag.db` 路径。
+5. 删除：文档行右侧的垃圾桶 → 行内确认框；选中分区后胶囊下方的「删除分区「X」」→ 确认框（写明会删几篇文档）。
+6. 底部「索引：…」显示当前使用的 `sag.db` 路径。
 
-导入完成后，对话里的 `sag2_search(query, library="刚选的分区")` 就能检索到这些文档。
+导入完成后，对话里的 `sag2_search(query, library="刚选的分区")` 就能检索到这些文档；不传 `library` 时按输入框左侧「知识库」选择器里**本会话**勾选的分区检索（没设置过就搜全部分区），结果里会回显 `libraries_used` 与 `scope_source`（`session` / `all` / `argument`）。
 
 ## 支持的文件
 
@@ -150,11 +156,13 @@ Windows 找 `<home>\.venv\Scripts\python.exe`，其他平台找 `<home>/.venv/bi
 
 | 路径 | 说明 |
 | --- | --- |
-| `lib/index.js` | Host 半边：`GET /sag2-manager/state`、`POST /sag2-manager/import?library=&name=`、`POST /sag2-manager/libraries`；校验、流式落盘临时文件、按请求解析 SAG2 目录、起 Python 辅助脚本、维护空分区登记 `data/libraries.json` |
-| `lib/client.js` | 浏览器半边：`window.__ModuleLoader__.load({id:'dsh-sag2-manager', …})`，注册 `settings.section` |
+| `lib/index.js` | Host 半边：七条路由 + 六个 Host 工具 + worker 进程管理；校验、流式落盘临时文件、按请求解析 SAG2 目录、维护空分区登记 `data/libraries.json` 与会话选择 `data/sessions.json` |
+| `lib/client.js` | 浏览器半边：`window.__ModuleLoader__.load({id:'dsh-sag2-manager', …})`，注册 `settings.section`（管理页）和 `conversation.input.left`（会话选择器） |
 | `scripts/state.py` | 只读 SQLite（`mode=ro`），列出分区和文档 |
-| `scripts/ingest.py` | 用 SAG2 venv 调 `server.py` 的 `_read_document` + `engine().ingest`，descriptor 与 MCP `sag2_ingest_file` 一致 |
-| `sag2/server.py` | SAG2 MCP 服务（stdio），暴露 `sag2_search` / `sag2_ingest` / `sag2_ingest_file` / `sag2_import_dir` / `sag2_libraries` / `sag2_stats` |
+| `scripts/ingest.py` | 旧的一次性导入辅助脚本（保留供 CLI 使用）；页面导入现在走 worker 的 `ingest_file` |
+| `scripts/worker.py` | 常驻 JSON-lines worker：search / ingest / ingest_file / import_dir / libraries / stats / delete_document / delete_library；变更类操作串行 |
+| `scripts/sag2_ops.py` | worker 与 `server.py` 共用的引擎操作函数（含删除、会话多库检索） |
+| `sag2/server.py` | SAG2 MCP 服务（stdio），仍暴露六个 `sag2_*` 工具供第三方客户端；本机 DSH 已停用该 MCP 行、改用 Host 工具 |
 | `sag2/vendor/sag2/` | 上游 `SAG-Benchmark` 脚本（MIT，含 LICENSE） |
 | `sag2/bootstrap.py` | 一键搭建 SAG2 运行环境：建 venv、装依赖、下载重排模型、导入自检（`--check` 只体检） |
 | `sag2/requirements.txt` | Python 依赖与实测版本 |
@@ -165,9 +173,14 @@ Windows 找 `<home>\.venv\Scripts\python.exe`，其他平台找 `<home>/.venv/bi
 | `test/client.test.js` | 客户端：模块名、槽位注册、空状态渲染 |
 | `test/package.test.js` | 包元数据、patch、files[] 一致性 |
 
-## 接口
+## 检索工具
 
-三条路由都沿用 DSH `webServer` 的默认登录态，不做匿名放行：
+六个工具与原来 MCP 版的参数、返回字段保持一致（`sag2_search` 额外返回 `libraries_used` / `scope_source`，原来的 `library: "*"` 字段仍在）。模型看到的工具名就是 `sag2_search` 等，没有 `mcp__sag2__` 前缀。
+在 profile 的 `cordis.patch.yml` 里把 `mcp-sag2` 那行设成 `disabled: true`，否则两套工具并存且会各自加载一份重排模型（显存翻倍）。
+
+## 路由
+
+七条路由都沿用 DSH `webServer` 的默认登录态，不做匿名放行。
 
 ```http
 GET /sag2-manager/state
@@ -184,6 +197,15 @@ POST /sag2-manager/libraries
 ```
 
 错误统一 `{ "ok": false, "error": "…" }`，HTTP 400（用户输入/校验问题）或 500。
+
+```http
+POST /sag2-manager/libraries/delete       { "name": "合同" } → { "ok": true, "library": "合同", "deleted": 3 }
+POST /sag2-manager/documents/delete       { "library": "合同", "sourceId": "合同/…" } → { "ok": true, "deleted": 1, … }
+GET  /sag2-manager/session?sessionId=session-…  → { "ok": true, "libraries": […], "selected": ["合同"], "inherited": false }
+POST /sag2-manager/session                { "sessionId": "session-…", "libraries": ["合同"] } → { "ok": true, "selected": ["合同"], "inherited": false }
+```
+
+`POST /session` 的 `libraries` 必须是当前存在的分区名（不认识的会被丢掉），空数组是合法选择（本会话不检索任何分区）；`GET` 在会话没有记录时 `inherited: true`、`selected` 为全部分区。
 
 ## 配置（可选）
 
@@ -209,8 +231,10 @@ npm run check   # 语法检查
 
 ## 限制
 
-- 只做**查看 + 导入**：不删除、不重命名、不移动文档（SAG2 引擎有 `delete_source`，还没接进来）；新建的分区也不能删除。
+- 不能重命名或移动文档；删除是软删除（`sag2_sources.active_version` 置空），分块行仍留在库里但不再被检索/统计，数据库文件不会因此变小。
+- 删除只做在设置页，不提供给模型。
 - 页面不做搜索框：检索走对话里的 `sag2_search`。
+- 会话选择存于 `<home>/data/sessions.json`，上限 500 条（超出的最旧条目淘汰）。
 - 拖拽是网页 HTML5 拖放（从资源管理器把文件拖到页面上的虚线框）。
 - 文件逐个上传，不是并发。
 
@@ -220,7 +244,9 @@ npm run check   # 语法检查
   并且是完全退出后重启（托盘也退）。
 - **报 `找不到本地 SAG2 的 Python`** → 按提示看尝试过的路径；装好运行时或设置 `sag2Home` / `SAG2_HOME`。
 - **`spawn … ENOENT`** → `sag2Home` 指向的目录没有 `.venv`；见 `docs/SETUP.md` §1。
-- **MCP 工具报 gbk 解码错误** → MCP 配置行缺 `PYTHONUTF8: '1'`；见 `docs/SETUP.md` §3。
+- **MCP 工具报 gbk 解码错误** → MCP 配置行缺 `PYTHONUTF8: '1'`；见 `docs/SETUP.md` §3；已改用 Host 工具后不受影响。
+- **找不到 `sag2_search` 工具** → 确认 profile 的 `cordis.patch.yml` 里 `mcp-sag2` 已 `disabled: true` 且 `sag2-manager` 插件行在；插件加载失败时工具不注册。
+- **输入框左侧没有「知识库」书签按钮** → 该槽位只在有会话的对话页出现；刷新页面后编辑器侧仍显示旧 bundle 时重启 DSH。
 - **更多故障** → `docs/SETUP.md` §7。
 
 ## 许可

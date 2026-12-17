@@ -2,7 +2,7 @@
 
 This page lists everything that has to exist **outside** the plugin package for `dsh-sag2-manager` to work:
 the Python runtime and model that do the ingestion, the DSH profile entries that load the plugin, and
-the optional MCP server row that gives the assistant `sag2_search` and friends.
+the plugin's own Host tools `sag2_search` and friends (the old optional MCP row is now legacy).
 
 The plugin itself is plain JavaScript with **no npm dependencies**. Everything below is either built into
 DeepSeek Harness, or is the local SAG2 runtime.
@@ -236,11 +236,19 @@ Invoke-WebRequest http://127.0.0.1:61234/sag2-manager/state -UseBasicParsing
 
 (The port changes per launch; see the Web GUI URL in DSH.)
 
-## 3. Register the SAG2 MCP server (optional, but recommended)
+## 3. MCP server (legacy; the DSH plugin now registers the tools itself)
 
-The plugin page is only for **viewing libraries and importing files**. Searching stays in the conversation, through
-the MCP tools `sag2_search` / `sag2_libraries` / `sag2_stats` / … that `sag2/server.py` exposes. Installing the
-plugin does **not** register the MCP server; that is one extra row in the profile's `cordis.patch.yml`.
+As of plugin 1.3.0 the six tools `sag2_search` / `sag2_ingest` / `sag2_ingest_file` / `sag2_import_dir` /
+`sag2_libraries` / `sag2_stats` are **Host tools registered by the plugin** — installing the plugin is enough, no MCP row
+is needed for DSH. They run in the plugin's long-lived worker (`scripts/worker.py`), started when the plugin is applied.
+Host tools are what make the per-conversation library picker real: only a Host tool sees the calling session id
+(`exec.agent.id`).
+
+The MCP server (`sag2/server.py`) is kept for third-party MCP clients. If you still have the old `mcp-sag2` row from
+earlier versions, set `disabled: true` on it — otherwise both tool sets exist (names collide in the model's eyes) and
+the reranker model is loaded twice (two Python processes, ~1.2 GB each).
+
+### Legacy: MCP row (only for non-DSH MCP clients, or plugin < 1.3.0)
 
 Prerequisite: the `@deepseek-ai/dsh-mcp-client` package is present in the profile dependencies (it is built in for the
 desktop profile at version `0.3.0-rc.2`). Append to `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`:
@@ -271,11 +279,8 @@ Adjust the three paths to your runtime home (§1). Notes:
   page is fine without this, but `server.py` run straight from the config needs the variable.
 - `HF_HUB_OFFLINE: '1'` keeps the reranker load offline (the scripts set it too, this is belt and braces).
 - `startupTimeoutMs: 120000` covers the first model load on a cold GPU; `toolCallTimeoutMs: 300000` covers long searches.
-- After saving, restart DSH; the tools then appear to the model as `mcp__sag2__sag2_search`, `mcp__sag2__sag2_ingest`,
-  `mcp__sag2__sag2_ingest_file`, `mcp__sag2__sag2_import_dir`, `mcp__sag2__sag2_libraries`, `mcp__sag2__sag2_stats`.
-
-If you change `server.py` while DSH is running, killing the `server.py` Python process makes the MCP client reconnect
-(takes ~20–35 s for the venv + zleap import).
+- With the MCP row the tools appear as `mcp__sag2__sag2_search` etc. — do not keep this row alongside plugin ≥ 1.3.0.
+- The five document/session/delete routes and the worker are described in §4 and in README.
 
 ## 4. How the pieces talk to each other
 
@@ -283,18 +288,19 @@ If you change `server.py` while DSH is running, killing the `server.py` Python p
 ┌──────────────────────── DeepSeek Harness (Node process) ────────────────────────┐
 │  Browser half (lib/client.js)                                                   │
 │    settings.section "SAG2 知识库"  ──fetch──▶  Host half (lib/index.js)         │
+│    conversation.input.left 会话选择器 ─fetch─▶   │  + 6 Host tools (exec.agent.id)│
 │                                                   │                             │
-│                     GET  /sag2-manager/state      │ spawn <home>/.venv/python   │
-│                     POST /sag2-manager/import     ▼                             │
-│                     POST /sag2-manager/libraries                               │
-│                                              scripts/state.py  (read-only sqlite)│
-│                                              scripts/ingest.py ──import server──▶ sag2/server.py   │
-│                                                                                  │
-│  MCP client row (optional) ──── stdio ────▶ sag2/server.py  (same venv, same DB) │
+│    state/import/libraries/libraries-delete/       │ JSON lines over stdio       │
+│    documents-delete/session                       ▼                             │
+│                                        scripts/worker.py (long-lived)           │
+│                                          ├─ scripts/sag2_ops.py                 │
+│                                          └─ server.py engine()                  │
+│    scripts/state.py (one-shot, read-only sqlite) for state listing & session    │
 └──────────────────────────────────────────────────────────────────────────────────┘
+Legacy: MCP row ── stdio JSON-RPC ──▶ sag2/server.py (same venv/DB, no session id)
 ```
 
-- Both the plugin page and the MCP server use the same Python venv and the same `data/sag.db`.
+- The worker, the one-shot `state.py` helper and the legacy MCP server use the same Python venv and the same `data/sag.db`.
 - A library (分区) is the `creator_id` field of a SAG2 source descriptor; the plugin lists it verbatim.
 - `POST /sag2-manager/libraries { name }` registers an empty library by writing the name to `<home>/data/libraries.json`
   (sorted, deduplicated, written via a temp file + rename). `GET /sag2-manager/state` merges those names into
@@ -305,6 +311,17 @@ If you change `server.py` while DSH is running, killing the `server.py` Python p
   a file with the same name into the same library **replaces** the previous document (same as MCP `sag2_ingest_file`).
 - The upload is streamed into the OS temp dir (`sag2-manager-*`), ingested, then deleted. Nothing is written into the
   plugin directory or the profile.
+- `POST /sag2-manager/documents/delete` checks the source belongs to the named library (`creator_id`), then calls
+  `DataEngine.delete_source`. That is a soft delete: `sag2_sources.active_version` is cleared and the row stays; both
+  `state.py` and `library_counts()` skip rows with a null `active_version`.
+- `POST /sag2-manager/libraries/delete { name }` deletes every active source of that library, removes the name from
+  `data/libraries.json` and strips it from every session entry in `data/sessions.json`. `default` can be deleted too.
+- `GET|POST /sag2-manager/session` reads/writes `data/sessions.json` (`{version:1,sessions:{<sessionId>:[names]}}`, max
+  500 entries, atomic tmp+rename, per-home lock). No record → `inherited: true` (all libraries); an empty array is a
+  real choice (search nothing).
+- The worker executes ops concurrently (`asyncio` loop on a background thread) while the main thread reads stdin. This
+  matters on Windows: a thread blocked in stdin `readline` deadlocks a concurrent first `import torch`, so `torch` and
+  `transformers` are imported eagerly on the main thread before the first read.
 
 ## 5. Environment variables
 
@@ -334,8 +351,9 @@ Set them in the environment of the DSH process, or for the MCP server inside the
 | `.csv` | `markitdown` | built in |
 
 The plugin page's file picker accepts those extensions; the host rejects anything else with HTTP 400 before touching
-the runtime. Uploads are capped at **200 MB per file**, and a single helper run (convert + embed) times out after
-**300 seconds**. Files are uploaded one at a time, in the order they were dropped.
+the runtime. Uploads are capped at **200 MB per file**, and a single request (convert + embed) times out after
+**300 seconds**. Files are uploaded one at a time, in the order they were dropped. Tool calls have their own timeouts
+(120 s for search/ingest, 300 s for `sag2_import_dir`, 30 s for libraries/stats).
 
 Scanned (image-only) PDFs have no text layer — `markitdown` cannot extract them and ingestion fails with
 `markitdown produced no text for <name>`. OCR is out of scope.
@@ -373,8 +391,11 @@ profile's `cordis.patch.yml` as well, then restart.
 
 ## 9. Security and data notes
 
-- All three routes are same-origin and go through DSH's default `webServer` authentication. The plugin does not add any
-  anonymous or CORS override.
+- All seven routes are same-origin and go through DSH's default `webServer` authentication. The plugin does not add any
+  anonymous or CORS override. The Host tools are only callable by the model through DSH's registry; deletion is NOT
+  exposed as a tool.
+- Only the settings page can delete; `sag2_search` explicit `library` overrides the conversation selection for that one
+  call, without changing what is stored.
 - Library names are limited to 80 characters and may not contain `/`, `\` or NUL. File names are reduced to their base
   name, must have one of the supported extensions, and are written inside a fresh per-upload temp directory.
 - Nothing is sent off the machine: the reranker is local and loaded offline, `markitdown` runs without an LLM client.

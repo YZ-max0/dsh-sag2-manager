@@ -16,7 +16,7 @@ describe('package metadata', () => {
   })
 
   it('lists every runtime file in files[]', () => {
-    for (const file of ['lib/index.js', 'lib/client.js', 'cordis.patch.yml', 'README.md', 'LICENSE', 'scripts/state.py', 'scripts/ingest.py', 'sag2/server.py', 'sag2/bootstrap.py', 'sag2/requirements.txt']) {
+    for (const file of ['lib/index.js', 'lib/client.js', 'cordis.patch.yml', 'README.md', 'LICENSE', 'scripts/state.py', 'scripts/ingest.py', 'scripts/sag2_ops.py', 'scripts/worker.py', 'sag2/server.py', 'sag2/bootstrap.py', 'sag2/requirements.txt']) {
       assert.ok(manifest.files.includes(file) || manifest.files.includes(file.split('/')[0]), file + ' missing from files[]')
       assert.ok(existsSync(path.join(root, file)), file + ' missing on disk')
     }

@@ -54,12 +54,18 @@ describe('browser half', () => {
       },
     }
     exports.apply(context)
-    assert.equal(registrations.length, 1)
-    const [{ options }] = registrations
+    assert.equal(registrations.length, 2)
+    const section = registrations.find((entry) => entry.options.name === 'settings.section')
+    const picker = registrations.find((entry) => entry.options.name === 'conversation.input.left')
+    assert.ok(section, 'settings section missing')
+    assert.ok(picker, 'session knowledge picker missing')
+    assert.equal(picker.options.id, 'sag2-session-knowledge')
+    const [{ options }] = [section]
     assert.equal(options.name, 'settings.section')
     assert.equal(options.id, 'sag2-manager')
     assert.equal(options.label(), 'SAG2 知识库')
-    assert.equal(typeof registrations[0].component, 'function')
+    assert.equal(typeof section.component, 'function')
+    assert.equal(typeof picker.component, 'function')
   })
 
   it('renders the section tree with an empty state when nothing is loaded yet', () => {
@@ -67,7 +73,7 @@ describe('browser half', () => {
     let section = null
     exports.apply({
       effect(fn) { return fn() },
-      slots: { inject(_name, fn) { return fn() }, register(_options, component) { section = component; return () => {} } },
+      slots: { inject(_name, fn) { return fn() }, register(options, component) { if (options.name === 'settings.section') section = component; return () => {} } },
     })
     const tree = section({})
     assert.equal(tree.type, 'div')
@@ -82,5 +88,20 @@ describe('browser half', () => {
     assert.ok(classNames.includes('sg2-stats'), 'stats tiles missing')
     assert.ok(classNames.includes('sg2-drop'), 'drop zone missing')
     assert.ok(classNames.includes('sg2-libs'), 'library chips missing')
+  })
+})
+
+describe('session knowledge picker', () => {
+  it('registers on conversation.input.left and portals its panel to document.body', () => {
+    const { exports } = loadClient()
+    let picker = null
+    exports.apply({
+      effect(fn) { return fn() },
+      slots: { inject(_name, fn) { return fn() }, register(options, component) { if (options.name === 'conversation.input.left') picker = component; return () => {} } },
+    })
+    assert.equal(typeof picker, 'function')
+    assert.match(source, /createPortal/)
+    assert.match(source, /\/sag2-manager\/session/)
+    assert.match(source, /'全不选'|全不选/)
   })
 })

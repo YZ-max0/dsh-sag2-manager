@@ -37,6 +37,9 @@ def main() -> int:
                 ).fetchone()[0]
             libs: dict[str, dict] = {}
             for row in rows:
+                # deleted documents keep their row with active_version cleared; they are gone
+                if row["active_version"] is None:
+                    continue
                 descriptor = json.loads(row["descriptor"]) if row["descriptor"] else {}
                 library = descriptor.get("creator_id") or "default"
                 title = descriptor.get("title") or ""

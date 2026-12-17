@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.3.0] - 2026-12-17
+
+### Added
+
+- Delete one document from the settings page (trash button per row, inline confirmation). Uses the SAG2 engine
+  `delete_source` (soft delete: `active_version` cleared); `scripts/state.py` and `library_counts()` now skip those rows.
+- Delete a library: deactivates every document in it and removes the name from `data/libraries.json` and from
+  every session selection. `default` can be deleted too.
+- Session knowledge picker in the composer tool row (`conversation.input.left`, id `sag2-session-knowledge`):
+  tick which libraries this conversation searches; saved immediately to `<home>/data/sessions.json`; empty selection
+  means "search nothing". Modelled on the RAGFlow plugin's session picker.
+- Six Host tools `sag2_search` / `sag2_ingest` / `sag2_ingest_file` / `sag2_import_dir` / `sag2_libraries` / `sag2_stats`,
+  replacing the MCP server for DSH. `sag2_search` scopes by the calling session (`exec.agent.id`) unless `library` is given,
+  and reports `libraries_used` / `scope_source`.
+- Long-lived Python worker (`scripts/worker.py`, JSON lines over stdio) started when the plugin is applied; page imports
+  and tool calls share it, so model loading happens once on first search. Mutating ops are serialized; searches run concurrently.
+- `scripts/sag2_ops.py`: shared engine operation functions (search with multiple libraries, ingest, delete, stats).
+
+### Changed
+
+- `sag2/server.py` `library_counts()` ignores soft-deleted sources (active_version null).
+- New routes: `POST /sag2-manager/libraries/delete`, `POST /sag2-manager/documents/delete`, `GET|POST /sag2-manager/session`.
+- Profile note: disable the `mcp-sag2` row when upgrading, otherwise both tool sets exist and the reranker loads twice.
+
 ## [1.2.1] - 2026-12-17
 
 ### Fixed
