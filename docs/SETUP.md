@@ -20,7 +20,7 @@ DeepSeek Harness, or is the local SAG2 runtime.
 
 ## 1. Get the SAG2 runtime (Python side)
 
-The plugin hosts a page and two HTTP routes; it does not re-implement the knowledge base. Reading the index and
+The plugin hosts a page and three HTTP routes; it does not re-implement the knowledge base. Reading the index and
 ingesting documents is done by `scripts/state.py` and `scripts/ingest.py`, which run under the runtime's
 **own Python venv** and reuse `sag2/server.py` (`_read_document`, `engine()`, `source_id_for()`).
 
@@ -286,6 +286,7 @@ If you change `server.py` while DSH is running, killing the `server.py` Python p
 │                                                   │                             │
 │                     GET  /sag2-manager/state      │ spawn <home>/.venv/python   │
 │                     POST /sag2-manager/import     ▼                             │
+│                     POST /sag2-manager/libraries                               │
 │                                              scripts/state.py  (read-only sqlite)│
 │                                              scripts/ingest.py ──import server──▶ sag2/server.py   │
 │                                                                                  │
@@ -294,8 +295,12 @@ If you change `server.py` while DSH is running, killing the `server.py` Python p
 ```
 
 - Both the plugin page and the MCP server use the same Python venv and the same `data/sag.db`.
-- A library (分区) is the `creator_id` field of a SAG2 source descriptor; the plugin lists it verbatim. A "new library"
-  exists only in the browser until the first file is imported into it (then it is a real descriptor `creator_id`).
+- A library (分区) is the `creator_id` field of a SAG2 source descriptor; the plugin lists it verbatim.
+- `POST /sag2-manager/libraries { name }` registers an empty library by writing the name to `<home>/data/libraries.json`
+  (sorted, deduplicated, written via a temp file + rename). `GET /sag2-manager/state` merges those names into
+  `libraries` with `documents: 0, chunks: 0`. Once a document is imported there, the SAG2 row supplies the counts and
+  the name stays in the registry (no duplicate chip). The registry is a plain JSON file: deleting it removes only empty,
+  never-used names.
 - The document title is the file name without its extension. `source_id` is `<library>/<sha1(title)[:12]>`, so importing
   a file with the same name into the same library **replaces** the previous document (same as MCP `sag2_ingest_file`).
 - The upload is streamed into the OS temp dir (`sag2-manager-*`), ingested, then deleted. Nothing is written into the
@@ -368,7 +373,7 @@ profile's `cordis.patch.yml` as well, then restart.
 
 ## 9. Security and data notes
 
-- Both routes are same-origin and go through DSH's default `webServer` authentication. The plugin does not add any
+- All three routes are same-origin and go through DSH's default `webServer` authentication. The plugin does not add any
   anonymous or CORS override.
 - Library names are limited to 80 characters and may not contain `/`, `\` or NUL. File names are reduced to their base
   name, must have one of the supported extensions, and are written inside a fresh per-upload temp directory.

@@ -31,6 +31,12 @@ describe('browser half', () => {
     assert.equal(loadClient().id, 'dsh-sag2-manager')
   })
 
+  it('creates libraries through the host route instead of local-only state', () => {
+    assert.match(source, /\/sag2-manager\/libraries/)
+    assert.match(source, /method: 'POST'/)
+    assert.doesNotMatch(source, /pendingLibraries/)
+  })
+
   it('adds one settings section labelled SAG2 知识库', () => {
     const { exports } = loadClient()
     const registrations = []

@@ -16,7 +16,7 @@ DeepSeek Harness 插件：在 **设置 → SAG2 知识库** 里查看本地 SAG2
 ## 功能
 
 - **分区（library）列表**：每个分区的文档数、块数；点选一个分区即作为当前导入目标（不选时是 `default`）。
-- **新建分区**：输入名字回车/点按钮，分区胶囊立刻出现并被选中（第一次导入文件后才在库里落成真实分区）。
+- **新建分区**：输入名字回车/点按钮，Host 把名字写进 `<home>/data/libraries.json` 并立刻刷新列表——分区胶囊出现并选中，刷新页面/重启 DSH 后依然在（0 篇也保留）。
 - **文档列表**：当前分区（或"全部"）下的文档标题、所属分区、块数。
 - **拖拽导入**：把文件拖到虚线框上松手；也可以点击框选文件，支持多选，逐个上传。
 - **逐个进度**：每一行有转圈图标 + 细进度条 + 百分比，完成后变成打勾和「N 块 · 转换器」标签。
@@ -131,7 +131,7 @@ Windows 找 `<home>\.venv\Scripts\python.exe`，其他平台找 `<home>/.venv/bi
 
 1. 设置 → **SAG2 知识库**。顶部显示索引路径、分区数、文档数、分块数；「刷新」重新读索引。
 2. 点一个分区胶囊（或点「全部」），下面文档列表跟着过滤；选中的分区就是**导入目标**。
-3. 想用新分区：在「新分区名称」输入框输入名字，回车或点「新建分区」——胶囊立刻出现并高亮。
+3. 想用新分区：在「新分区名称」输入框输入名字，回车或点「新建分区」——名字保存到 `<home>/data/libraries.json`，胶囊立刻出现并高亮（0 篇也保留，重启后仍在）。
 4. 把文件拖到虚线框松手，或点框选择文件（可多选）；每行显示进度和结果。
 5. 底部「索引：…」显示当前使用的 `sag.db` 路径。
 
@@ -150,7 +150,7 @@ Windows 找 `<home>\.venv\Scripts\python.exe`，其他平台找 `<home>/.venv/bi
 
 | 路径 | 说明 |
 | --- | --- |
-| `lib/index.js` | Host 半边：`GET /sag2-manager/state`、`POST /sag2-manager/import?library=&name=`；校验、流式落盘临时文件、按请求解析 SAG2 目录、起 Python 辅助脚本 |
+| `lib/index.js` | Host 半边：`GET /sag2-manager/state`、`POST /sag2-manager/import?library=&name=`、`POST /sag2-manager/libraries`；校验、流式落盘临时文件、按请求解析 SAG2 目录、起 Python 辅助脚本、维护空分区登记 `data/libraries.json` |
 | `lib/client.js` | 浏览器半边：`window.__ModuleLoader__.load({id:'dsh-sag2-manager', …})`，注册 `settings.section` |
 | `scripts/state.py` | 只读 SQLite（`mode=ro`），列出分区和文档 |
 | `scripts/ingest.py` | 用 SAG2 venv 调 `server.py` 的 `_read_document` + `engine().ingest`，descriptor 与 MCP `sag2_ingest_file` 一致 |
@@ -167,7 +167,7 @@ Windows 找 `<home>\.venv\Scripts\python.exe`，其他平台找 `<home>/.venv/bi
 
 ## 接口
 
-两条路由都沿用 DSH `webServer` 的默认登录态，不做匿名放行：
+三条路由都沿用 DSH `webServer` 的默认登录态，不做匿名放行：
 
 ```http
 GET /sag2-manager/state
@@ -177,6 +177,10 @@ GET /sag2-manager/state
 POST /sag2-manager/import?library=<分区>&name=<文件名>
 body: 文件原始字节（content-type: application/octet-stream）
 → { "ok": true, "library": "…", "title": "…", "chunks": 3, "converter": "utf-8", "sourceId": "…" }
+
+POST /sag2-manager/libraries
+{ "name": "合同" }
+→ { "ok": true, "name": "合同", "created": true }   // 已存在时 created:false
 ```
 
 错误统一 `{ "ok": false, "error": "…" }`，HTTP 400（用户输入/校验问题）或 500。
@@ -205,9 +209,8 @@ npm run check   # 语法检查
 
 ## 限制
 
-- 只做**查看 + 导入**：不删除、不重命名、不移动文档（SAG2 引擎有 `delete_source`，还没接进来）。
+- 只做**查看 + 导入**：不删除、不重命名、不移动文档（SAG2 引擎有 `delete_source`，还没接进来）；新建的分区也不能删除。
 - 页面不做搜索框：检索走对话里的 `sag2_search`。
-- 新建的分区在第一次导入文件之前只存在于浏览器里（刷新后会消失）。
 - 拖拽是网页 HTML5 拖放（从资源管理器把文件拖到页面上的虚线框）。
 - 文件逐个上传，不是并发。
 

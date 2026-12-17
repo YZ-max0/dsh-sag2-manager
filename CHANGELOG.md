@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.2.0] - 2026-12-17
+
+### Fixed
+
+- Creating a library now works across reloads. Previously "新建分区" only kept the name in React state and the
+  chip disappeared on any `load()` (a refresh or the reload after an import).
+- New partitions are persisted on the host: `POST /sag2-manager/libraries { name }` stores the name in
+  `<home>/data/libraries.json` (dedup, temp-file + rename, per-home lock) and `GET /sag2-manager/state` merges
+  registered names with `documents: 0, chunks: 0` so an empty library stays visible after a refresh/restart.
+- The new-library input now shows the host error inline, disables the button while creating, and only selects/clears
+  the input after the host confirms.
+- Host validates the name (no `/`, `\`, NUL; <= 80 chars; not `.`/`..`) and returns 400 for bad JSON/empty name.
+
+### Tests
+
+- Host tests for `POST /libraries`: register, duplicate (`created: false`), state merge, invalid name, bad JSON,
+  missing body, wrong method.
+- `sag2/server.py` `library_counts()` now merges `<db dir>/libraries.json`, so the MCP tools `sag2_libraries`
+  and `sag2_stats` also report empty libraries created from the plugin page (documents: 0).
+- `sag2/server.py` in the repository is kept in sync with the reference runtime.
+
 ## [1.1.0] - 2026-12-17
 
 ### Added

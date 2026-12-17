@@ -111,11 +111,24 @@ def _read_document(path: Path):
 
 
 def library_counts() -> dict[str, int]:
+    """Document counts per library, including registered empty libraries.
+
+    `data/libraries.json` is the same registry the DSH plugin page writes when the user
+    creates a library before importing anything into it.
+    """
+    counts: dict[str, int] = {}
+    registry = DB_PATH.parent / "libraries.json"
+    try:
+        names = json.loads(registry.read_text(encoding="utf-8")).get("libraries") or []
+        for name in names:
+            if isinstance(name, str) and name.strip():
+                counts[name.strip()] = 0
+    except (OSError, ValueError, AttributeError):
+        pass
     if not DB_PATH.exists():
-        return {}
+        return counts
     conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
     try:
-        counts: dict[str, int] = {}
         for (descriptor,) in conn.execute("select descriptor from sag2_sources"):
             try:
                 lib = json.loads(descriptor).get("creator_id") or "default"
