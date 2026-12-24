@@ -179,6 +179,45 @@ Windows 找 `<home>\.venv\Scripts\python.exe`，其他平台找 `<home>/.venv/bi
 六个工具与原来 MCP 版的参数、返回字段保持一致（`sag2_search` 额外返回 `libraries_used` / `scope_source`，原来的 `library: "*"` 字段仍在）。模型看到的工具名就是 `sag2_search` 等，没有 `mcp__sag2__` 前缀。
 在 profile 的 `cordis.patch.yml` 里把 `mcp-sag2` 那行设成 `disabled: true`，否则两套工具并存且会各自加载一份重排模型（显存翻倍）。
 
+### 给 Codex 用（MCP）
+
+Codex 不需要另一套后端：直接复用仓库里的 `sag2/server.py`（stdio MCP），它与插件共用同一个运行目录和 `data/sag.db`。
+
+```powershell
+# SAG2_HOME 指向你的 SAG2 运行目录（含 .venv 和 server.py）
+$home = 'D:\Harness-spaces\sag2'
+codex mcp add sag2 `
+  --env PYTHONUTF8=1 --env PYTHONIOENCODING=utf-8 `
+  --env HF_HUB_OFFLINE=1 --env HF_HUB_DISABLE_TELEMETRY=1 `
+  --env "SAG2_HOME=$home" `
+  -- "$home\.venv\Scripts\python.exe" -X utf8 "$home\server.py"
+```
+
+验证 / 移除：
+
+```powershell
+codex mcp list
+codex mcp get sag2
+codex mcp remove sag2
+```
+
+等价地，也可以直接写在 `%USERPROFILE%\.codex\config.toml`：
+
+```toml
+[mcp_servers.sag2]
+command = 'D:\Harness-spaces\sag2\.venv\Scripts\python.exe'
+args = ["-X", "utf8", 'D:\Harness-spaces\sag2\server.py']
+
+[mcp_servers.sag2.env]
+HF_HUB_DISABLE_TELEMETRY = "1"
+HF_HUB_OFFLINE = "1"
+PYTHONIOENCODING = "utf-8"
+PYTHONUTF8 = "1"
+SAG2_HOME = 'D:\Harness-spaces\sag2'
+```
+
+Codex 会以 `sag2` 这个 MCP 服务调用六个 `sag2_*` 工具。注意：DSH 插件和 Codex 同时使用时，两边会各自加载一次 Qwen3-Reranker（显存/内存翻倍），这是共用同一个运行时的已知限制。
+
 ## 路由
 
 七条路由都沿用 DSH `webServer` 的默认登录态，不做匿名放行。

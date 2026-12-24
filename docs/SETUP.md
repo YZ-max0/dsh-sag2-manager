@@ -282,6 +282,39 @@ Adjust the three paths to your runtime home (§1). Notes:
 - With the MCP row the tools appear as `mcp__sag2__sag2_search` etc. — do not keep this row alongside plugin ≥ 1.3.0.
 - The five document/session/delete routes and the worker are described in §4 and in README.
 
+### Codex (MCP client)
+
+Codex can reuse the same `sag2/server.py` MCP server and the same runtime home; there is no second backend.
+In this repository's runtime layout (`D:\Harness-spaces\sag2`):
+
+```powershell
+$home = 'D:\Harness-spaces\sag2'
+codex mcp add sag2 `
+  --env PYTHONUTF8=1 --env PYTHONIOENCODING=utf-8 `
+  --env HF_HUB_OFFLINE=1 --env HF_HUB_DISABLE_TELEMETRY=1 `
+  --env "SAG2_HOME=$home" `
+  -- "$home\.venv\Scripts\python.exe" -X utf8 "$home\server.py"
+```
+
+Check with `codex mcp list` / `codex mcp get sag2`; remove with `codex mcp remove sag2`. The equivalent
+`%USERPROFILE%\.codex\config.toml` section is:
+
+```toml
+[mcp_servers.sag2]
+command = 'D:\Harness-spaces\sag2\.venv\Scripts\python.exe'
+args = ["-X", "utf8", 'D:\Harness-spaces\sag2\server.py']
+
+[mcp_servers.sag2.env]
+HF_HUB_DISABLE_TELEMETRY = "1"
+HF_HUB_OFFLINE = "1"
+PYTHONIOENCODING = "utf-8"
+PYTHONUTF8 = "1"
+SAG2_HOME = 'D:\Harness-spaces\sag2'
+```
+
+The six `sag2_*` tools are exposed under the Codex `sag2` MCP server. Running DSH and Codex at the same time loads
+one Qwen3-Reranker per process (double memory/VRAM); this is a known limit of sharing the same runtime directory.
+
 ## 4. How the pieces talk to each other
 
 ```
